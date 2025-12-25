@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Manage Documents</title>
+    <style>
+      :root{
+        --bg: #0f1724;
+        --card: #0b1220;
+        --muted: #94a3b8;
+        --accent: #7c3aed;
+        --accent-2: #06b6d4;
+        --glass: rgba(255,255,255,0.03);
+        --radius: 12px;
+        --gap: 16px;
+      }
+      *{box-sizing:border-box}
+      html,body{height:100%}
+      body{
+        margin:0;font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+        background: linear-gradient(180deg, #071126 0%, #071026 100%);
+        color:#e6eef8;padding:24px;
+      }
+      header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+      h1{font-size:20px;margin:0}
+      .container{display:grid;grid-template-columns:360px 1fr;gap:var(--gap);align-items:start}
+      @media (max-width:900px){.container{grid-template-columns:1fr}}
+      .panel{background:var(--card);padding:18px;border-radius:var(--radius);box-shadow:0 6px 24px rgba(2,6,23,0.7);}
+      .small{font-size:13px;color:var(--muted)}
+      label{display:block;margin-bottom:6px;font-weight:600}
+      /* center inputs inside forms */
+      .panel form{display:flex;flex-direction:column;align-items:center;gap:8px}
+      input[type=text], input[type=file], textarea{width:92%;max-width:560px;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit;margin:0 auto}
+      textarea{min-height:120px}
+      .row{display:flex;gap:8px}
+      button{background:linear-gradient(90deg,var(--accent),var(--accent-2));border:none;color:white;padding:10px 12px;border-radius:10px;font-weight:600;cursor:pointer}
+      .ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 10px}
+      .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+      .doc{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+      .doc h3{margin:0;font-size:14px}
+      .meta{font-size:12px;color:var(--muted);margin-top:8px}
+      pre{white-space:pre-wrap;background:transparent;border-radius:8px;padding:8px;margin:8px 0;color:var(--muted)}
+      .actions{display:flex;gap:8px;margin-top:10px}
+      .notice{padding:8px;border-radius:8px;background:rgba(124,58,237,0.12);color:var(--accent-2);margin-bottom:12px}
+      /* modal */
+      .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.6);display:none;align-items:center;justify-content:center;padding:20px}
+      .modal{background:var(--card);padding:16px;border-radius:12px;max-width:820px;width:100%;box-shadow:0 12px 40px rgba(2,6,23,0.8)}
+      .modal header{display:flex;justify-content:space-between;align-items:center}
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Document Management</h1>
+        <div class="small">Upload files or ingest text into Milvus. View, edit metadata, or delete documents.</div>
+      </div>
+      <div>
+        <a href="/docs" class="ghost" style="text-decoration:none;color:inherit">API Docs</a>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="panel">
+        <div class="notice">Quick tips: Use <strong>.pdf</strong>, <strong>.docx</strong>, or plain text. Metadata must be valid JSON.</div>
+
+        <section style="margin-bottom:12px">
+          <h4 style="margin:0 0 8px 0">Upload a file</h4>
+          <form id="uploadForm">
+            <label>File</label>
+            <input id="fileInput" type="file" name="file" />
+            <label style="margin-top:10px">Metadata (JSON, optional)</label>
+            <input id="metaFile" type="text" placeholder='{"project":"x"}' />
+            <div style="margin-top:10px;display:flex;gap:8px">
+              <button type="submit">Upload</button>
+              <button type="button" id="clearFile" class="ghost">Clear</button>
+            </div>
+          </form>
+        </section>
+
+        <section>
+          <h4 style="margin:0 0 8px 0">Ingest text</h4>
+          <form id="textForm">
+            <label>Source (required)</label>
+            <input id="textSource" type="text" placeholder="filename or identifier" />
+            <label style="margin-top:8px">Metadata (JSON, optional)</label>
+            <input id="metaText" type="text" placeholder='{"author":"alice"}' />
+            <label style="margin-top:8px">Text</label>
+            <textarea id="textInput" placeholder="Paste text to ingest"></textarea>
+            <div style="margin-top:10px;display:flex;gap:8px">
+              <button type="submit">Ingest Text</button>
+              <button type="button" id="clearText" class="ghost">Clear</button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div style="display:flex;gap:8px;align-items:center">
+            <button id="refreshBtn" class="ghost">Refresh</button>
+            <div class="small">Documents</div>
+          </div>
+          <div class="small">Total: <span id="totalCount">0</span></div>
+        </div>
+
+        <div id="list" class="list"></div>
+      </div>
+    </div>
+
+    <!-- Modal -->
+    <div id="backdrop" class="modal-backdrop">
+      <div class="modal">
+        <header>
+          <h3 id="modalTitle">Document</h3>
+          <div><button id="closeModal" class="ghost">Close</button></div>
+        </header>
+        <div style="margin-top:12px">
+          <div class="small">Source: <span id="modalSource"></span></div>
+          <pre id="modalMeta"></pre>
+          <label style="margin-top:6px">Edit metadata (JSON)</label>
+          <textarea id="modalEdit" style="min-height:120px"></textarea>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button id="saveMeta">Save</button>
+            <button id="deleteDoc" class="ghost">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const API_BASE = '';
+      let currentViewId = null;
+
+      function showNotice(msg){
+        alert(msg);
+      }
+
+      async function refreshList(){
+        const res = await fetch(API_BASE + '/manage_docs/');
+        if(!res.ok){ showNotice('Failed to load documents'); return; }
+        const data = await res.json();
+        const listEl = document.getElementById('list');
+        listEl.innerHTML = '';
+        document.getElementById('totalCount').textContent = data.length;
+        if(!Array.isArray(data) || data.length===0){ listEl.innerHTML = '<div class="small">No documents</div>'; return; }
+
+        data.forEach(item => {
+          const el = document.createElement('div'); el.className='doc';
+          el.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:start">
+              <div style="max-width:70%"><h3 title="${item.doc_id}">${(item.source||'—')}</h3><div class="small">${item.doc_id}</div></div>
+              <div style="text-align:right">Chunks: <strong>${item.chunks||0}</strong></div>
+            </div>
+            <div class="meta">${Object.keys(item.metadata||{}).length ? '' : '<em>No metadata</em>'}</div>
+            <pre>${JSON.stringify(item.metadata||{}, null, 2)}</pre>
+            <div class="actions">
+              <button data-id="${item.doc_id}" class="viewBtn">View</button>
+              <button data-id="${item.doc_id}" class="editBtn ghost">Edit</button>
+              <button data-id="${item.doc_id}" class="deleteBtn ghost">Delete</button>
+            </div>
+          `;
+          listEl.appendChild(el);
+        });
+
+        document.querySelectorAll('.viewBtn').forEach(b=>b.onclick=async e=>{
+          const id = e.target.dataset.id; openModal(id);
+        });
+        document.querySelectorAll('.editBtn').forEach(b=>b.onclick=async e=>{
+          const id = e.target.dataset.id; openModal(id);
+        });
+        document.querySelectorAll('.deleteBtn').forEach(b=>b.onclick=async e=>{
+          const id = e.target.dataset.id; if(!confirm('Delete '+id+'?')) return; const r = await fetch(API_BASE + '/manage_docs/'+id, {method:'DELETE'}); if(r.ok){ showNotice('Deleted'); refreshList(); } else { showNotice('Delete failed'); }
+        });
+      }
+
+      async function openModal(docId){
+        const r = await fetch(API_BASE + '/manage_docs/'+docId);
+        if(!r.ok){ showNotice('Failed to fetch doc'); return; }
+        const d = await r.json(); currentViewId = docId;
+        document.getElementById('modalTitle').textContent = docId;
+        document.getElementById('modalSource').textContent = d.source || '';
+        document.getElementById('modalMeta').textContent = JSON.stringify(d.metadata||{}, null, 2);
+        document.getElementById('modalEdit').value = JSON.stringify(d.metadata||{}, null, 2);
+        document.getElementById('backdrop').style.display = 'flex';
+      }
+
+      document.getElementById('closeModal').addEventListener('click', ()=>{ document.getElementById('backdrop').style.display='none'; currentViewId=null; });
+
+      document.getElementById('saveMeta').addEventListener('click', async ()=>{
+        if(!currentViewId) return; let raw = document.getElementById('modalEdit').value; let parsed; try{ parsed = JSON.parse(raw); } catch(e){ showNotice('Metadata must be valid JSON'); return; }
+        const r = await fetch(API_BASE + '/manage_docs/'+currentViewId, {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({metadata: parsed})});
+        if(r.ok){ showNotice('Metadata updated'); document.getElementById('backdrop').style.display='none'; refreshList(); } else { showNotice('Update failed'); }
+      });
+
+      document.getElementById('deleteDoc').addEventListener('click', async ()=>{
+        if(!currentViewId) return; if(!confirm('Delete '+currentViewId+'?')) return; const r = await fetch(API_BASE + '/manage_docs/'+currentViewId, {method:'DELETE'}); if(r.ok){ showNotice('Deleted'); document.getElementById('backdrop').style.display='none'; refreshList(); } else { showNotice('Delete failed'); }
+      });
+
+      document.getElementById('refreshBtn').addEventListener('click', ()=>refreshList());
+
+      document.getElementById('clearFile').addEventListener('click', ()=>{ document.getElementById('fileInput').value=''; document.getElementById('metaFile').value=''; });
+      document.getElementById('clearText').addEventListener('click', ()=>{ document.getElementById('textInput').value=''; document.getElementById('textSource').value=''; document.getElementById('metaText').value=''; });
+
+      document.getElementById('uploadForm').addEventListener('submit', async ev=>{
+        ev.preventDefault(); const fileInput = document.getElementById('fileInput'); const meta = document.getElementById('metaFile').value; if(!fileInput.files.length){ showNotice('Select a file'); return; }
+        const form = new FormData(); form.append('file', fileInput.files[0]); if(meta) form.append('metadata', meta);
+        const res = await fetch(API_BASE + '/manage_docs/add', {method:'POST', body: form}); if(res.ok){ showNotice('Uploaded'); document.getElementById('fileInput').value=''; document.getElementById('metaFile').value=''; refreshList(); } else { showNotice('Upload failed'); }
+      });
+
+      document.getElementById('textForm').addEventListener('submit', async ev=>{
+        ev.preventDefault(); const text = document.getElementById('textInput').value; const source = document.getElementById('textSource').value; const meta = document.getElementById('metaText').value; if(!text || !source){ showNotice('Text and source are required'); return; }
+        const form = new FormData(); form.append('text', text); form.append('source', source); if(meta) form.append('metadata', meta);
+        const res = await fetch(API_BASE + '/manage_docs/add', {method:'POST', body: form}); if(res.ok){ showNotice('Ingested'); document.getElementById('textInput').value=''; document.getElementById('textSource').value=''; document.getElementById('metaText').value=''; refreshList(); } else { showNotice('Ingest failed'); }
+      });
+
+      // initial load
+      refreshList();
+    </script>
+  </body>
+</html>
