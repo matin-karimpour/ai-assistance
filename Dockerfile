@@ -1,0 +1,29 @@
+FROM python:3.11-slim-bookworm
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+ENV PYTHONUNBUFFERED=1 \
+    POETRY_VIRTUALENVS_CREATE=false \
+    # NOTE: You had /root/.local/bin here, but uv sync uses /app/.venv by default
+    PATH="/app/.venv/bin:$PATH"
+
+WORKDIR /app
+
+# Copy project files
+COPY pyproject.toml uv.lock README.md /app/
+COPY src/ /app/src/
+COPY .env /app/
+
+
+# Install dependencies
+# --frozen ensures we stick exactly to the lockfile
+RUN uv sync
+
+EXPOSE 8009
+
+# Default env vars
+ENV HOST=0.0.0.0
+ENV PORT=8009
+ENV WORKERS=5
+
+# Because we added /app/.venv/bin to PATH, uvicorn is now found
+CMD ["sh", "-c", "cd src; uvicorn main:app --host ${HOST} --port ${PORT} --workers ${WORKERS}"]

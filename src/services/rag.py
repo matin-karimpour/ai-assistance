@@ -43,7 +43,7 @@ class RAG:
                                       base_url=os.getenv("OLLAMA_BASE_URL"))
         self.vector_db = Milvus(
             embedding_function=embeddings,
-            connection_args={"host": "localhost", "port": "19530"},
+            connection_args={"host": "standalone", "port": "19530"},
             collection_name="docs_collection",
         )
         self.retrievedb = self.vector_db.as_retriever()
