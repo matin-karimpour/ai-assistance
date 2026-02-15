@@ -8,6 +8,7 @@ import os
 from fastapi import FastAPI
 from datetime import datetime
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse
 
 from config import settings
 from routes import openai_router, android_router, manage_doc_router
@@ -38,21 +39,16 @@ def create_app() -> FastAPI:
         return {"status": "ok", "timestamp": datetime.now().isoformat()}
     
     # Root endpoint with API info
-    @app.get("/")
-    async def root():
-        """Root endpoint with API info"""
-        return {
-            "name": settings.API_TITLE,
-            "version": settings.API_VERSION,
-            "description": settings.API_DESCRIPTION,
-            "docs": "/docs",
-            "endpoints": {
-                "health": "/health",
-                "models": "/v1/models",
-                "chat_completions": "/v1/chat/completions",
-                "completions": "/v1/completions",
-            },
-        }
+    @app.get("/", response_class=HTMLResponse)
+    async def read_root():
+        """
+        Serves the beautiful UI at the root path.
+        """
+        # Look for index.html in the same directory as this file
+        html_path = os.path.join(os.path.dirname(__file__), "static/index.html")
+
+        with open(html_path, "r", encoding="utf-8") as f:
+            return f.read()
     
     # Include OpenAI API routes
     app.include_router(openai_router)

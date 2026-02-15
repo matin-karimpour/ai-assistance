@@ -13,7 +13,9 @@ dependencies = [
     "langchain-community>=0.4.1",
     "langchain-milvus>=0.3.0",
     "langchain-ollama>=1.0.0",
+    "pydub>=0.25.1",
     "pymilvus>=2.6.4",
     "pymupdf>=1.26.6",
     "python-multipart>=0.0.21",
+    "vosk>=0.3.45",
 ]

@@ -12,3 +12,5 @@ wheels/
 volumes/
 .python-version
 .idea/
+
+src/services/weights/

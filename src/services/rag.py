@@ -43,7 +43,7 @@ class RAG:
                                       base_url=os.getenv("OLLAMA_BASE_URL"))
         self.vector_db = Milvus(
             embedding_function=embeddings,
-            connection_args={"host": "standalone", "port": "19530"},
+            connection_args={"host": "http://127.0.0.1", "port": "19530"},
             collection_name="docs_collection",
         )
         self.retrievedb = self.vector_db.as_retriever()
@@ -183,24 +183,26 @@ class RAG:
 
 
         standalone_query = messages
-        # Retrieve relevant documents
-        retrieved_docs = self.retrieve(standalone_query)
-
-        # Build context
-        context = "\n\n".join([
-            f"[Source: {doc.metadata.get('source', 'unknown')}]\n{doc.page_content}"
-            for doc in retrieved_docs
-        ])
-
-        # Build prompt
-        prompt = self.format_system_prompt(query=standalone_query, context=context, chat_history=chat_history_str)
-        
-        # Generate answer using LLM
-        answer = self.llm_service.invoke(prompt)
-        
-        # Build sources list
         sources = None
         if include_sources:
+            # Retrieve relevant documents
+            retrieved_docs = self.retrieve(standalone_query)
+
+            # Build context
+            context = "\n\n".join([
+                f"[Source: {doc.metadata.get('source', 'unknown')}]\n{doc.page_content}"
+                for doc in retrieved_docs
+            ])
+
+            # Build prompt
+            prompt = self.format_system_prompt(query=standalone_query, context=context, chat_history=chat_history_str)
+
+            # Generate answer using LLM
+            answer = self.llm_service.invoke(prompt)
+
+            # Build sources list
+
+
             sources = [
                 SourceDocument(
                     content=doc.page_content[:200] + "..." if len(doc.page_content) > 200 else doc.page_content,
@@ -208,13 +210,22 @@ class RAG:
                 )
                 for doc in retrieved_docs
             ]
-        print(sources)
-        return RAGQueryResponse(
-            query=standalone_query,
-            answer=answer.content,
-            num_sources=len(retrieved_docs),
-            sources=sources
-        )
+            print(sources)
+            return RAGQueryResponse(
+                query=standalone_query,
+                answer=answer.content,
+                num_sources=len(retrieved_docs),
+                sources=sources
+            )
+        else:
+            prompt = self.format_system_prompt_without_rag(query=standalone_query, chat_history=chat_history_str)
+            answer = self.llm_service.invoke(prompt)
+            return RAGQueryResponse(
+                query=standalone_query,
+                answer=answer.content,
+                num_sources=0,
+                sources=sources
+            )
 
     def stream_query(self, messages: List[Dict], openai_format:bool=True) -> Generator[str, None, None]:
         """Stream a RAG answer token by token (for long responses). 
@@ -306,6 +317,29 @@ class RAG:
     Question: {query}
 
     Answer:"""
+
+        return system_prompt
+
+    @staticmethod
+    def format_system_prompt_without_rag(query: str, chat_history: str) -> str:
+        """
+        Formats a prompt for a standard chat interaction where no external
+        documents (RAG) are being injected.
+        """
+        system_prompt = f"""You are a helpful, witty, and grounded AI assistant. 
+        Use the chat history provided below to maintain continuity and tone. 
+        If a question is completely unrelated to previous context and you lack 
+        the information to answer, be honest about your limitations.
+        Always answer in Persian language.
+
+        ---
+        CHAT HISTORY:
+        {chat_history}
+        ---
+
+        Current User Question: {query}
+
+        Assistant Response:"""
 
         return system_prompt
 

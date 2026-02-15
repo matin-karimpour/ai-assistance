@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IsIran AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .shimmer { background: linear-gradient(90deg, #1e1b4b 25%, #312e81 50%, #1e1b4b 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
+        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        body { background: #020617; color: #f8fafc; overflow: hidden; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+    </style>
+</head>
+<body class="flex flex-col h-screen font-sans">
+
+    <header class="p-6 flex justify-between items-center border-b border-slate-800 shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                <i data-lucide="sparkles" class="text-white"></i>
+            </div>
+            <h1 class="text-xl font-bold tracking-tight">IsIran <span class="text-indigo-400">AI</span></h1>
+        </div>
+        <div class="flex gap-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> Service Active</span>
+        </div>
+    </header>
+
+    <main id="chat-window" class="flex-1 overflow-y-auto p-6 space-y-6 max-w-4xl mx-auto w-full">
+        <div class="flex gap-4">
+            <div class="w-8 h-8 rounded-full bg-indigo-900 flex-shrink-0 flex items-center justify-center"><i data-lucide="bot" class="w-5 h-5 text-indigo-300"></i></div>
+            <div class="space-y-2">
+                <p class="text-slate-300 leading-relaxed">System initialized. I can process text, images, and voice queries. Toggle <b>RAG</b> to query your private documents.</p>
+            </div>
+        </div>
+    </main>
+
+    <div class="p-6 max-w-4xl mx-auto w-full shrink-0">
+        <div id="preview-container" class="hidden mb-4 p-2 glass rounded-2xl relative inline-block">
+            <img id="image-preview" src="" class="h-32 rounded-xl border border-slate-700">
+            <button onclick="clearImage()" class="absolute -top-2 -right-2 bg-red-500 hover:bg-red-400 rounded-full p-1 transition">
+                <i data-lucide="x" class="w-4 h-4 text-white"></i>
+            </button>
+        </div>
+
+        <div id="input-container" class="glass rounded-3xl p-2 flex items-center gap-2 transition-all duration-300 border-transparent border-2">
+            <label class="p-3 hover:bg-slate-800 rounded-2xl cursor-pointer transition text-slate-400 hover:text-indigo-400">
+                <i data-lucide="image" class="w-6 h-6"></i>
+                <input type="file" id="image-input" accept="image/*" class="hidden" onchange="handleImage(this)">
+            </label>
+
+            <input type="text" id="query-input" placeholder="Ask anything..."
+                   class="flex-1 bg-transparent border-none outline-none text-slate-200 px-2 text-lg placeholder:text-slate-600">
+
+            <div class="flex items-center gap-2 px-3 border-l border-slate-800">
+                <label class="relative inline-flex items-center cursor-pointer group">
+                    <input type="checkbox" id="rag-toggle" class="sr-only peer" checked onchange="updateUIState()">
+                    <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-indigo-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                    <span class="ml-2 text-[10px] font-black text-slate-500 uppercase tracking-tighter peer-checked:text-indigo-400 transition-colors">RAG</span>
+                </label>
+            </div>
+
+            <button id="mic-btn" onclick="handleVoiceClick()" class="p-3 hover:bg-slate-800 rounded-2xl transition group relative">
+                <i data-lucide="mic" id="mic-icon" class="w-6 h-6 text-slate-400 group-hover:text-red-400"></i>
+                <span id="recording-pulse" class="hidden absolute inset-0 rounded-2xl bg-red-500/20 animate-ping"></span>
+            </button>
+
+            <button onclick="sendQuery()" class="bg-indigo-600 hover:bg-indigo-500 p-3 rounded-2xl transition shadow-lg shadow-indigo-500/30">
+                <i data-lucide="send" class="w-6 h-6 text-white"></i>
+            </button>
+        </div>
+        <p class="text-center text-[9px] text-slate-600 mt-3 tracking-[0.2em] uppercase">IsIran Inference Engine • 2026 Edition</p>
+    </div>
+
+    <script>
+        lucide.createIcons();
+        const chatWindow = document.getElementById('chat-window');
+        const inputContainer = document.getElementById('input-container');
+        let selectedFile = null;
+        let mediaRecorder = null;
+        let audioChunks = [];
+
+        // --- UI Logic ---
+        function updateUIState() {
+            const isRag = document.getElementById('rag-toggle').checked;
+            inputContainer.style.borderColor = isRag ? 'rgba(99, 102, 241, 0.3)' : 'transparent';
+        }
+
+        function handleImage(input) {
+            if (input.files && input.files[0]) {
+                selectedFile = input.files[0];
+                document.getElementById('image-preview').src = URL.createObjectURL(selectedFile);
+                document.getElementById('preview-container').classList.remove('hidden');
+            }
+        }
+
+        function clearImage() {
+            selectedFile = null;
+            document.getElementById('preview-container').classList.add('hidden');
+            document.getElementById('image-input').value = '';
+        }
+
+        // --- API Interactions ---
+        async function sendQuery() {
+            const text = document.getElementById('query-input').value;
+            const ragOn = document.getElementById('rag-toggle').checked;
+            if (!text && !selectedFile) return;
+
+            addMessage('user', text, selectedFile ? URL.createObjectURL(selectedFile) : null);
+            document.getElementById('query-input').value = '';
+            const loadingId = addLoading();
+
+            try {
+                let response;
+                if (selectedFile) {
+                    const fd = new FormData();
+                    fd.append('file', selectedFile);
+                    fd.append('question', text || "Describe this.");
+                    response = await fetch('/api/query/vision', { method: 'POST', body: fd });
+                } else {
+                    response = await fetch('/api/query', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ question: text, rag_only: ragOn })
+                    });
+                }
+                const data = await response.json();
+                removeLoading(loadingId);
+                addMessage('bot', data.answer, null, ragOn ? data.sources : []);
+                clearImage();
+            } catch (err) {
+                removeLoading(loadingId);
+                addMessage('bot', "Service Unavailable. Ensure FastAPI is running on port 8000.");
+            }
+        }
+
+        // --- Voice Logic (MediaRecorder) ---
+        async function handleVoiceClick() {
+            if (mediaRecorder && mediaRecorder.state === "recording") {
+                mediaRecorder.stop();
+                document.getElementById('recording-pulse').classList.add('hidden');
+                document.getElementById('mic-icon').classList.remove('text-red-500');
+            } else {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = async () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                        const loadingId = addLoading();
+                        const fd = new FormData();
+                        fd.append('file', audioBlob, "voice.wav");
+                        fd.append('rag_only', document.getElementById('rag-toggle').checked);
+
+                        try {
+                            const res = await fetch('/api/query/voice', { method: 'POST', body: fd });
+                            const data = await res.json();
+                            removeLoading(loadingId);
+                            addMessage('bot', data.answer, null, data.sources);
+                        } catch (e) { removeLoading(loadingId); }
+                    };
+
+                    mediaRecorder.start();
+                    document.getElementById('recording-pulse').classList.remove('hidden');
+                    document.getElementById('mic-icon').classList.add('text-red-500');
+                } catch (err) {
+                    alert("Microphone access denied or not supported.");
+                }
+            }
+        }
+
+        // --- Helper Functions ---
+        function addMessage(role, text, imgUrl, sources = []) {
+            const div = document.createElement('div');
+            div.className = `flex gap-4 ${role === 'user' ? 'flex-row-reverse' : ''} animate-in fade-in slide-in-from-bottom-2`;
+            const bubble = role === 'user' ? 'bg-indigo-600/20 text-indigo-50 border border-indigo-500/30 px-4 py-2' : 'text-slate-300 px-2 py-1';
+
+            let srcHtml = sources?.length > 0 ? `<div class="mt-3 p-3 bg-slate-900/50 rounded-xl border border-slate-800 text-[11px]">
+                <p class="font-bold text-slate-500 mb-2 uppercase tracking-widest">Document Context</p>
+                ${sources.map(s => `<div class="mb-2 text-slate-400">"${s.content.substring(0, 120)}..."</div>`).join('')}
+            </div>` : '';
+
+            div.innerHTML = `
+                <div class="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center ${role === 'user' ? 'bg-indigo-600' : 'bg-indigo-900'}">
+                    <i data-lucide="${role === 'user' ? 'user' : 'bot'}" class="w-4 h-4 text-white"></i>
+                </div>
+                <div class="max-w-[85%]">
+                    ${imgUrl ? `<img src="${imgUrl}" class="rounded-2xl max-h-64 mb-2 border border-slate-800">` : ''}
+                    <div class="rounded-2xl ${bubble} shadow-sm leading-relaxed">${text}</div>
+                    ${srcHtml}
+                </div>`;
+            chatWindow.appendChild(div);
+            lucide.createIcons();
+            chatWindow.scrollTo({ top: chatWindow.scrollHeight, behavior: 'smooth' });
+        }
+
+        function addLoading() {
+            const id = 'loading-' + Date.now();
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = "flex gap-4 items-center";
+            div.innerHTML = `<div class="w-8 h-8 rounded-full bg-indigo-900 flex items-center justify-center animate-spin"><i data-lucide="refresh-cw" class="w-4 h-4 text-indigo-400"></i></div><div class="h-3 w-32 shimmer rounded-full opacity-50"></div>`;
+            chatWindow.appendChild(div);
+            lucide.createIcons();
+            return id;
+        }
+
+        function removeLoading(id) { document.getElementById(id)?.remove(); }
+        updateUIState();
+    </script>
+</body>
+</html>

@@ -59,29 +59,29 @@ services:
       - "etcd"
       - "minio"
 
-  api:
-    container_name: isir-api
-    build:
-      context: .
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    environment:
-      - HOST=0.0.0.0
-      - PORT=8009
-      - WORKERS=4
-    ports:
-      - "8009:8009"
-    depends_on:
-      - "standalone"
-      - "minio"
-      - "etcd"
-    volumes:
-      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/app_data:/app/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8009/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+#  api:
+#    container_name: isir-api
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
+#    restart: unless-stopped
+#    environment:
+#      - HOST=0.0.0.0
+#      - PORT=8009
+#      - WORKERS=4
+#    ports:
+#      - "8009:8009"
+#    depends_on:
+#      - "standalone"
+#      - "minio"
+#      - "etcd"
+#    volumes:
+#      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/app_data:/app/data
+#    healthcheck:
+#      test: ["CMD-SHELL", "curl -f http://localhost:8009/health || exit 1"]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 3
 
 networks:
   default:
