@@ -1,16 +1,16 @@
 import base64
-import io
-from typing import Optional
+import os
 from langchain_ollama import ChatOllama
 from langchain_core.messages import HumanMessage
 
 
+
 class VisionService:
-    def __init__(self, model_name: str = "gemma3:27b"):
+    def __init__(self, model_name: str = os.getenv("OLLAMA_VISION_MODEL")):
         # Gemma 3 4B is excellent for balancing speed and vision accuracy
         self.llm = ChatOllama(model=model_name,
                               temperature=0.2,
-                              base_url="http://192.168.50.49:11434",)
+                              base_url=os.getenv("OLLAMA_BASE_URL"),)
 
         # This acts as our "System Prompt"
         self.SYSTEM_INSTRUCTION = (

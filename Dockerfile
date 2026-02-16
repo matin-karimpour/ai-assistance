@@ -7,17 +7,20 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
-
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 # Copy project files
 COPY pyproject.toml uv.lock README.md /app/
-COPY src/ /app/src/
-COPY .env /app/
+
 
 
 # Install dependencies
 # --frozen ensures we stick exactly to the lockfile
 RUN uv sync
 
+COPY src/ /app/src/
+COPY .env /app/
 EXPOSE 8009
 
 # Default env vars

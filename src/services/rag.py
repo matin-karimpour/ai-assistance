@@ -43,15 +43,18 @@ class RAG:
                                       base_url=os.getenv("OLLAMA_BASE_URL"))
         self.vector_db = Milvus(
             embedding_function=embeddings,
-            connection_args={"host": "http://127.0.0.1", "port": "19530"},
+            connection_args={
+                # This will now resolve to http://standalone:19530
+                "uri": "http://localhost:19530"
+            },
             collection_name="docs_collection",
         )
         self.retrievedb = self.vector_db.as_retriever()
         # Initialize LLM service
         self.llm_service = ChatOllama(
-            model="gpt-oss:20b",
+            model=os.getenv("OLLAMA_LLM_MODEL"),
             temperature=0.7,
-            base_url="http://192.168.50.49:11434",
+            base_url=os.getenv("OLLAMA_BASE_URL"),
         )
 
     def ingest_pdf(self, pdf_path: str, metadata: Optional[Dict[str, Any]] = None) -> IngestionResponse:

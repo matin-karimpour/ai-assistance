@@ -15,7 +15,6 @@ from routes import openai_router, android_router, manage_doc_router
 import dotenv
 
 dotenv.load_dotenv("../.env")
-print(os.getenv("OLLAMA_BASE_URL"))
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application
     
