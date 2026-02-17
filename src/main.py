@@ -30,7 +30,6 @@ def create_app() -> FastAPI:
         description=settings.API_DESCRIPTION,
         version=settings.API_VERSION,
     )
-    
     # Health check endpoint
     @app.get("/health")
     async def health():

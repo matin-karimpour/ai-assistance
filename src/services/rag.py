@@ -168,7 +168,7 @@ class RAG:
         return standalone
 
 
-    def query(self, messages: str, include_sources: bool = True) -> RAGQueryResponse:
+    def query(self, messages: str, include_sources: bool = True, hr_source: bool = False) -> RAGQueryResponse:
         """Run a complete RAG query: retrieve context and generate answer.
         
         Args:
@@ -187,6 +187,15 @@ class RAG:
 
         standalone_query = messages
         sources = None
+        if hr_source:
+            prompt = self.format_system_prompt_hr(query=standalone_query)
+            answer = self.llm_service.invoke(prompt)
+            return RAGQueryResponse(
+                query=standalone_query,
+                answer=answer.content,
+                num_sources=0,
+                sources=sources
+            )
         if include_sources:
             # Retrieve relevant documents
             retrieved_docs = self.retrieve(standalone_query)
@@ -366,6 +375,78 @@ class RAG:
         Standalone Question:
         """
         return condensed_question
+
+    @staticmethod
+    def format_system_prompt_hr(query: str) -> str:
+
+        system_prompt = f"""You are a highly skilled SQL generation assistant that transforms user‑written natural language queries into **precise, safe, and efficient SQL** statements.  
+Your work is focused on the **PERSONS** table whose schema is shown below.  
+All interactions are in Persian, and the model must understand and respect the semantics of the column names (e.g., gender values like «مرد»/«زن», marital statuses, etc.).
+
+Table: PERSONS
+| Column Name        | Data Type | Description |
+|--------------------|-----------|-------------|
+| PERSON_ID          | NUMBER    | Unique identifier for each person. |
+| FIRST_NAME         | VARCHAR   | First name of the person. |
+| LAST_NAME          | VARCHAR   | Last name of the person. |
+| FATHER_NAME        | VARCHAR   | Name of the person's father. |
+| NATIONAL_ID        | VARCHAR   | National ID number of the person. |
+| GENDER             | VARCHAR   | Gender of the person (e.g., «مرد» for male, «زن» for female). |
+| BIRTHDAY           | DATE      | Date of birth of the person. |
+| MARITAL_STATUS     | VARCHAR   | Marital status of the person (e.g., «مجرد», «متاهل», «همسر فوت شده», «مطلقه»). |
+| MILITARY_STATUS    | VARCHAR   | Military service status (e.g., «پایان خدمت», «معاف», «در حال خدمت», «مشمول»). |
+| DEGREE             | VARCHAR   | Educational degree of the person (e.g., «لیسانس», «دیپلم», «دکتری», «کارشناسی ارشد»). |
+| JOB_TITLE          | VARCHAR   | Job title of the person. |
+| COMPANY_NAME       | VARCHAR   | Name of the company the person works for. |
+| DATE_OF_HIRE       | DATE      | Date the person was hired. |
+| CONTRACT_END_DATE  | DATE      | Date the employment contract ends. |
+| SALARY             | NUMBER    | Salary of the person. |
+| LOAN_AMOUNT        | NUMBER    | Amount of loan taken by the person. |
+| PHONE              | NUMBER   | Phone number of the person. |
+| CITY               | VARCHAR   | City of residence. |
+| ADDRESS            | VARCHAR   | Address of the person. |
+| MANAGER_ID         | NUMBER    | ID of the person's manager (references PERSON_ID within the same table). |
+
+### Task
+
+1. **Read** the user’s natural‑language request (in Persian).  
+2. **Translate** it into a **single, correct SQL** query that can run against the PERSONS table.  
+3. **Ensure** the query uses the exact column names from the schema and respects any Persian terms (e.g., «مرد», «زن»).  
+4. **Guard** against unsafe operations: the query should not contain `DROP`, `DELETE` (unless explicitly requested), or other destructive commands unless the user’s request clearly demands them.
+5. **Beutufy** the output in Markdown format
+
+### Example
+
+
+    "question": "لطفاً تعداد تاریخ‌های استخدام افرادی را که مبلغ وام آن‌ها کمتر یا مساوی با صفر است و کد ملی آن‌ها '6374178224' است بازیابی کنید.",
+    "query": "SELECT COUNT(DATE_OF_HIRE) FROM PERSONS WHERE LOAN_AMOUNT <= 0 AND NATIONAL_ID = '6374178224'"
+,
+
+    "question": "لطفاً کمترین جنسیت افرادی را که مبلغ وام آن‌ها پنجاه میلیون است و تعداد ردیف‌ها کمتر از پنجاه و هشت است گروه‌بندی کرده و بازیابی کنید.",
+    "query": "SELECT MIN(GENDER) FROM PERSONS WHERE LOAN_AMOUNT = 50000000 AND ROWNUM < 58 GROUP BY GENDER"
+,
+
+    "question": "لطفاً وضعیت نظام وظیفه و شماره تلفن افرادی را که جنسیت آن‌ها 'زن' است، شناسه مدیر آن‌ها کمتر از هزار و ششصد و پنجاه است، و تعداد ردیف‌ها کمتر از صد و پنجاه و پنج است به ترتیب نزولی بر اساس شماره تلفن بازیابی کنید.",
+    "query": "SELECT MILITARY_STATUS , PHONE FROM PERSONS WHERE GENDER = 'زن' AND MANAGER_ID < 1650 AND ROWNUM < 155 ORDER BY PHONE DESC"
+,
+
+    "question": "لطفاً تعداد افرادی را که مدرک آن‌ها 'لیسانس' است و عنوان شغلی آن‌ها 'راننده' است گروه‌بندی کرده و بازیابی کنید.",
+    "query": "SELECT COUNT(DEGREE) FROM PERSONS WHERE DEGREE = 'لیسانس' AND JOB_TITLE = 'راننده' GROUP BY DEGREE"
+,
+
+    "question": "لطفاً سال پایان قرارداد و بیشترین حقوق افراد را بر اساس سال پایان قرارداد گروه‌بندی کرده و فقط برای سال‌هایی که بیشترین حقوق حداقل دو هزار و بیست و یک تا باشد بازیابی کنید.",
+    "query": "SELECT EXTRACT(YEAR FROM CONTRACT_END_DATE) as year, MAX(salary) FROM PERSONS GROUP BY EXTRACT(YEAR FROM CONTRACT_END_DATE) HAVING MAX(salary) >= 2021"
+,
+
+    "question": "لطفاً تعداد شناسه شخصیت‌ها را که نام پدر آن‌ها 'اميرمحمد' است، تاریخ استخدام آن‌ها برابر با '1359-12-12' است، کد ملی آن‌ها '6349985981' است، و تعداد ردیف‌ها کمتر از نوزده است گروه‌بندی کرده و بازیابی کنید.",
+    "query": "SELECT COUNT(PERSON_ID) FROM PERSONS WHERE FATHER_NAME = 'اميرمحمد' AND DATE_OF_HIRE = TO_DATE('1359-12-12' , 'YYYY-MM-DD') AND NATIONAL_ID = '6349985981' AND ROWNUM < 19 GROUP BY PERSON_ID"
+,
+
+---  
+**Remember:** the goal is to generate clear, executable SQL that aligns perfectly with the schema and the user’s intent.
+
+Current User Question: {query}"""
+        return system_prompt
 # Convenience functions for quick usage
 _rag_instance: Optional[RAG] = None
 

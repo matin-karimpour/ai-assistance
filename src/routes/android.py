@@ -9,6 +9,8 @@ from models.android import ChatCompletionRequest, ChatCompletionResponse
 from services.stt import init_stt
 from services.rag import init_rag
 from services.vision import get_vision_service
+import json
+from fastapi.responses import StreamingResponse
 
 
 # Create router for OpenAI-compatible endpoints
@@ -26,46 +28,52 @@ async def chat_completion(
     Streams responses from Ollama.
     """
     # model = request.model or settings.DEFAULT_MODEL
-
+    print(request)
     # Convert messages to Ollama format
-    response = rag.query(request.question, include_sources=request.rag_only)
+    response = rag.query(request.question,
+                         include_sources=request.rag_only,
+                         hr_source=request.hr_source)
 
-    return ChatCompletionResponse(answer=response.answer, sources=response.sources)
+    return ChatCompletionResponse(answer=response.answer, sources=response.sources, )
 
 
-@router.post("/query/voice", response_model=ChatCompletionResponse)
+@router.post("/query/voice")
 async def chat_with_voice(
-        file: UploadFile = File(...),
-        device_id: Optional[str] = Form(None),
-        rag_only: Optional[bool] = Form(False)
-) -> ChatCompletionResponse:
-    """
-    Accepts an audio file, transcribes it using Vosk,
-    and then queries the RAG system.
-    """
-    # 1. Read the audio file
-    try:
-        audio_content = await file.read()
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Could not read audio file: {e}")
+    file: UploadFile = File(...),
+    device_id: Optional[str] = Form(None),
+    rag_only: Optional[bool] = Form(False),
+    hr_source: Optional[bool] = Form(False),
+):
+    async def event_generator():
+        # 1. Read the audio file
+        try:
+            audio_content = await file.read()
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+            return
 
-    # 2. Transcribe
-    transcribed_text = stt.transcribe(audio_content)
+        # 2. Transcribe
+        transcribed_text = stt.transcribe(audio_content)
 
-    if not transcribed_text:
-        return ChatCompletionResponse(
-            answer="I'm sorry, I couldn't understand the audio. Please try again.",
-            sources=[]
-        )
+        if not transcribed_text:
+            yield f"data: {json.dumps({'answer': 'Could not understand audio.'})}\n\n"
+            return
 
-    # 3. Query RAG using the transcribed text
-    response = rag.query(transcribed_text, include_sources=rag_only)
+        # --- STEP 1: Send Transcription First ---
+        yield f"data: {json.dumps({'status': 'transcribed', 'text': transcribed_text})}\n\n"
 
-    return ChatCompletionResponse(
-        answer=response.answer,
-        sources=response.sources
-    )
+        # 3. Query RAG using the transcribed text
+        response = rag.query(transcribed_text, include_sources=rag_only, hr_source=hr_source)
 
+        # --- STEP 2: Send Final Answer ---
+        final_payload = {
+            "status": "completed",
+            "answer": response.answer,
+            "sources": response.sources
+        }
+        yield f"data: {json.dumps(final_payload)}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 @router.post("/query/vision")
 async def process_image(

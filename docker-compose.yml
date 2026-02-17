@@ -68,10 +68,10 @@ services:
     network_mode: host
     environment:
       - HOST=0.0.0.0
-      - PORT=8009
-      - WORKERS=4
+      - PORT=1143
+      - WORKERS=11
     ports:
-      - "8009:8009"
+      - "1143:1143"
     depends_on:
       - "standalone"
       - "minio"

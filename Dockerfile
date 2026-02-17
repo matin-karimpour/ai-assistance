@@ -21,12 +21,13 @@ RUN uv sync
 
 COPY src/ /app/src/
 COPY .env /app/
+COPY *.pem /app/
 EXPOSE 8009
 
 # Default env vars
 ENV HOST=0.0.0.0
-ENV PORT=8009
+ENV PORT=1143
 ENV WORKERS=5
 
 # Because we added /app/.venv/bin to PATH, uvicorn is now found
-CMD ["sh", "-c", "cd src; uvicorn main:app --host ${HOST} --port ${PORT} --workers ${WORKERS}"]
+CMD ["sh", "-c", "cd src; uvicorn main:app --host ${HOST} --port ${PORT} --workers ${WORKERS} --ssl-keyfile ../key.pem --ssl-certfile ../cert.pem"]
